@@ -3,8 +3,8 @@
 local ServerStorage = game:GetService("ServerStorage")
 local Players = game:GetService("Players")
 
-local stagesFolder = ServerStorage:WaitForChild("Stages")
 local stageArea = workspace:WaitForChild("StageArea")
+local StageDefinitions = require(ServerStorage:WaitForChild("StageDefinitions"))
 
 local currentStageNumber = 1
 local currentStage = nil
@@ -84,21 +84,14 @@ local function loadStage(stageNumber)
 	clearCurrentStage()
 
 	-- StageBuilderを呼び出す
-	local ServerStorage = game:GetService("ServerStorage")
 	local StageBuilder = require(script.Parent.StageBuilder)
+	local definition = StageDefinitions[stageNumber]
 
-    local stageDefinitions = ServerStorage:WaitForChild("StageDefinitions")
-    local definitionName = string.format("Stage%d", stageNumber)
-    
-    local definitionModule = stageDefinitions:FindFirstChild(definitionName)
+	if not definition then
+		warn(string.format("Stage%d が見つかりません", stageNumber))
+		return false
+	end
 
-    if not definitionModule then
-        warn(definitionName .. " が見つかりません")
-        return false
-    end
-
-    local definition = require(definitionModule)
-    
     
 	currentStage = StageBuilder.build(definition)
 	if not currentStage then
