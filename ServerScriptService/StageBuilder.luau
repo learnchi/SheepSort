@@ -94,8 +94,7 @@ end
 -- ステージを組み立てる
 function StageBuilder.build(definition)
 	local stageModel = Instance.new("Model")
-    stageModel.Name = definition.DisplayName    -- "CurrentStage"
-    print("definition.DisplayName=",definition.DisplayName)
+    stageModel.Name = definition.DisplayName
 	-- StartPointパーツを生成する
 	createStartPoint(stageModel, definition)
 	

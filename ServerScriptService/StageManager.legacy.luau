@@ -89,8 +89,6 @@ local function moveAllPlayersToStart()
 	end
 end
 local function loadStage(stageNumber)
-	clearCurrentStage()
-
 	-- StageBuilderを呼び出す
 	local StageBuilder = require(script.Parent.StageBuilder)
 	local definition = StageDefinitions[stageNumber]
@@ -100,6 +98,9 @@ local function loadStage(stageNumber)
 		return false
 	end
 
+	-- 定義が存在することを確認してから、現在のステージを片付ける。
+	clearCurrentStage()
+
     
 	currentStage = StageBuilder.build(definition)
 	if not currentStage then
@@ -107,8 +108,6 @@ local function loadStage(stageNumber)
 		return false
 	end
 	-- StageBuilder呼び出しここまで
-    -- currentStage.Name = "CurrentStage"
-    print("currentStage.DisplayName=",currentStage.Name)
 
 	-- クリア済み判定用
 	currentStage:SetAttribute("StageNumber", stageNumber)
