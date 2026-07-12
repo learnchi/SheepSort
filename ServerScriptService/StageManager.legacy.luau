@@ -21,6 +21,14 @@ local soundsFolder = ReplicatedStorage:WaitForChild("Sounds")
 local remoteEventsFolder = ReplicatedStorage:WaitForChild("RemoteEvents")
 local showClearMessageEvent = remoteEventsFolder:WaitForChild("ShowClearMessage")
 
+-- ステージ開始表示用。StudioにまだRemoteEventがなければ実行時に作成する。
+local showStageMessageEvent = remoteEventsFolder:FindFirstChild("ShowStageMessage")
+if not showStageMessageEvent then
+	showStageMessageEvent = Instance.new("RemoteEvent")
+	showStageMessageEvent.Name = "ShowStageMessage"
+	showStageMessageEvent.Parent = remoteEventsFolder
+end
+
 local function playSound(soundName)
 	-- サウンドを再生する関数
 	local templateSound = soundsFolder:FindFirstChild(soundName)
@@ -111,6 +119,9 @@ local function loadStage(stageNumber)
 
 	moveAllPlayersToStart()
 
+	-- 次のステージへ切り替わったことを、現在いる全プレイヤーへ表示する。
+	showStageMessageEvent:FireAllClients(definition.DisplayName)
+
 	return true
 
 end
@@ -146,6 +157,11 @@ Players.PlayerAdded:Connect(function(player)
 	player.CharacterAdded:Connect(function()
 		task.wait(0.2)
 		movePlayerToStart(player)
+
+		-- サーバー起動時の最初のステージは、参加後に個別表示する。
+		if currentStage then
+			showStageMessageEvent:FireClient(player, currentStage.Name)
+		end
 	end)
 end)
 stageClearEvent.Event:Connect(function(player)
