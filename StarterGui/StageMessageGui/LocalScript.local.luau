@@ -2,6 +2,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 
 -- 一時メッセージとは別のGUIで、現在のステージを常時表示する。
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
@@ -221,6 +222,104 @@ script.Destroying:Connect(function()
 end)
 
 local stageMessageGui = script.Parent
+-- Studioでのテスト中だけ、番号指定と前後移動の操作欄を表示する。
+if RunService:IsStudio() then
+	local testStageJump = remoteEventsFolder:WaitForChild("TestStageJump")
+	local panel = Instance.new("Frame")
+	panel.Name = "TestStagePanel"
+	panel.AnchorPoint = Vector2.new(1, 0)
+	panel.Position = UDim2.new(1, -16, 0, 52)
+	panel.Size = UDim2.fromOffset(240, 132)
+	panel.BackgroundColor3 = Color3.fromRGB(30, 35, 40)
+	panel.BackgroundTransparency = 0.25
+	panel.BorderSizePixel = 0
+	panel.ZIndex = 2
+	panel.Parent = controls
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = panel
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, -16, 0, 24)
+	title.Position = UDim2.fromOffset(8, 4)
+	title.BackgroundTransparency = 1
+	title.Text = "テスト用・ステージ移動"
+	title.Font = Enum.Font.GothamMedium
+	title.TextSize = 14
+	title.TextColor3 = Color3.fromRGB(255, 255, 255)
+	title.ZIndex = 3
+	title.Parent = panel
+
+	local input = Instance.new("TextBox")
+	input.Name = "StageNumber"
+	input.Position = UDim2.fromOffset(8, 32)
+	input.Size = UDim2.fromOffset(144, 28)
+	input.BackgroundColor3 = Color3.fromRGB(65, 75, 85)
+	input.BorderSizePixel = 0
+	input.TextColor3 = Color3.fromRGB(255, 255, 255)
+	input.Font = Enum.Font.GothamMedium
+	input.TextSize = 16
+	input.PlaceholderText = "ステージ番号"
+	input.Text = tostring(ReplicatedStorage:GetAttribute("CurrentStageNumber") or 1)
+	input.ClearTextOnFocus = false
+	input.ZIndex = 3
+	input.Parent = panel
+
+	local goButton = makeButton("Go", "移動", panel,
+		UDim2.fromOffset(72, 28), UDim2.fromOffset(160, 32))
+	local previousButton = makeButton("Previous", "前へ", panel,
+		UDim2.fromOffset(108, 28), UDim2.fromOffset(8, 66))
+	local nextButton = makeButton("Next", "次へ", panel,
+		UDim2.fromOffset(108, 28), UDim2.fromOffset(124, 66))
+	for _, button in { goButton, previousButton, nextButton } do
+		button.ZIndex = 3
+	end
+
+	local status = title:Clone()
+	status.Name = "Status"
+	status.Position = UDim2.fromOffset(8, 98)
+	status.Size = UDim2.new(1, -16, 0, 30)
+	status.Text = ""
+	status.TextSize = 12
+	status.TextWrapped = true
+	status.Parent = panel
+
+	local jumping = false
+	local function jumpToStage(stageNumber)
+		if jumping or overlay.Visible then
+			return
+		end
+		if not stageNumber then
+			status.Text = "ステージ番号を入力してください。"
+			return
+		end
+		jumping = true
+		status.Text = "移動中…"
+		local ok, success, message = pcall(function()
+			return testStageJump:InvokeServer(stageNumber)
+		end)
+		jumping = false
+		status.Text = if ok then message else "通信に失敗しました。再度お試しください。"
+		if ok and success then
+			input.Text = tostring(stageNumber)
+		end
+	end
+	goButton.Activated:Connect(function()
+		jumpToStage(tonumber(input.Text))
+	end)
+	input.FocusLost:Connect(function(enterPressed)
+		if enterPressed then
+			jumpToStage(tonumber(input.Text))
+		end
+	end)
+	previousButton.Activated:Connect(function()
+		jumpToStage((ReplicatedStorage:GetAttribute("CurrentStageNumber") or 1) - 1)
+	end)
+	nextButton.Activated:Connect(function()
+		jumpToStage((ReplicatedStorage:GetAttribute("CurrentStageNumber") or 1) + 1)
+	end)
+end
+
 local messageLabel = stageMessageGui:WaitForChild("MessageLabel")
 
 messageLabel.Visible = false

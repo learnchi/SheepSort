@@ -2,6 +2,7 @@
 
 local ServerStorage = game:GetService("ServerStorage")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 
 local stageArea = workspace:WaitForChild("StageArea")
 local StageDefinitions = require(ServerStorage:WaitForChild("StageDefinitions"))
@@ -142,6 +143,7 @@ local function loadStage(stageNumber)
 	currentStage.Parent = stageArea
 
 	-- 途中参加や復活後にも、クライアントが現在の番号を取得できるようにする。
+	currentStageNumber = stageNumber
 	ReplicatedStorage:SetAttribute("CurrentStageNumber", stageNumber)
 	stageRevision += 1
 	ReplicatedStorage:SetAttribute("StageRevision", stageRevision)
@@ -197,6 +199,38 @@ resetStageEvent.OnServerEvent:Connect(function(player, requestedRevision)
 	loadStage(currentStageNumber)
 	stageChanging = false
 end)
+-- 公開サーバーにはテスト用の受付を作らない。
+if RunService:IsStudio() then
+	local testStageJump = Instance.new("RemoteFunction")
+	testStageJump.Name = "TestStageJump"
+	testStageJump.Parent = remoteEventsFolder
+	testStageJump.OnServerInvoke = function(player, stageNumber)
+		if not RunService:IsStudio() then
+			return false, "Studioでのみ使用できます。"
+		end
+		if typeof(stageNumber) ~= "number" or stageNumber ~= stageNumber
+			or stageNumber == math.huge or stageNumber == -math.huge
+			or stageNumber % 1 ~= 0 then
+			return false, "ステージ番号を整数で入力してください。"
+		end
+		if not StageDefinitions[stageNumber] then
+			return false, "そのステージはありません。"
+		end
+		if stageChanging then
+			return false, "切り替えが終わってから操作してください。"
+		end
+		stageChanging = true
+		local ok, loaded = pcall(loadStage, stageNumber)
+		stageChanging = false
+		if not ok then
+			warn(loaded)
+		end
+		if not ok or not loaded then
+			return false, "読み込みに失敗しました。出力を確認してください。"
+		end
+		return true, string.format("ステージ %d に移動しました。", stageNumber)
+	end
+end
 Players.PlayerAdded:Connect(function(player)
 	player.CharacterAdded:Connect(function()
 		task.wait(0.2)
