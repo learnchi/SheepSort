@@ -8,6 +8,10 @@ local StageDefinitions = require(ServerStorage:WaitForChild("StageDefinitions"))
 
 local currentStageNumber = 1
 local currentStage = nil
+local stageRevision = 0
+local stageChanging = false
+local lastResetTime = -math.huge
+local HistoryManager = require(script.Parent:WaitForChild("HistoryManager"))
 
 -- LaneController から呼ばれるイベント
 local stageClearEvent = Instance.new("BindableEvent")
@@ -27,6 +31,13 @@ if not showStageMessageEvent then
 	showStageMessageEvent = Instance.new("RemoteEvent")
 	showStageMessageEvent.Name = "ShowStageMessage"
 	showStageMessageEvent.Parent = remoteEventsFolder
+end
+
+local resetStageEvent = remoteEventsFolder:FindFirstChild("ResetStage")
+if not resetStageEvent then
+	resetStageEvent = Instance.new("RemoteEvent")
+	resetStageEvent.Name = "ResetStage"
+	resetStageEvent.Parent = remoteEventsFolder
 end
 
 local function playSound(soundName)
@@ -49,6 +60,20 @@ local function getStageName(stageNumber)
 end
 
 local function clearCurrentStage()
+	-- 持っている羊への参照と、以前の配置の履歴を消す。
+	for _, player in Players:GetPlayers() do
+		local holdingGroup = player:FindFirstChild("HoldingSheepGroup")
+		if holdingGroup then
+			holdingGroup:ClearAllChildren()
+		end
+		for _, name in { "HoldingSheep", "LastTakenLane" } do
+			local value = player:FindFirstChild(name)
+			if value and value:IsA("ObjectValue") then
+				value.Value = nil
+			end
+		end
+	end
+	HistoryManager.clear()
 	for _, child in stageArea:GetChildren() do
 		child:Destroy()
 	end
@@ -118,6 +143,8 @@ local function loadStage(stageNumber)
 
 	-- 途中参加や復活後にも、クライアントが現在の番号を取得できるようにする。
 	ReplicatedStorage:SetAttribute("CurrentStageNumber", stageNumber)
+	stageRevision += 1
+	ReplicatedStorage:SetAttribute("StageRevision", stageRevision)
 
 	moveAllPlayersToStart()
 
@@ -131,9 +158,10 @@ end
 local function goToNextStage(player)
 
 	-- 現在のステージがクリア済みなら何もしない
-	if not currentStage then
+	if not currentStage or stageChanging then
 		return
 	end
+	stageChanging = true
 
 	-- ステージクリア音
 	playSound("StageClearSound")
@@ -153,8 +181,22 @@ local function goToNextStage(player)
     else
         warn("there is no stages!!!")
     end
+	stageChanging = false
 
 end
+resetStageEvent.OnServerEvent:Connect(function(player, requestedRevision)
+	-- 確認中にステージが変わった場合や、クリア演出中はリセットしない。
+	if not currentStage or stageChanging or requestedRevision ~= stageRevision then
+		return
+	end
+	if os.clock() - lastResetTime < 1 then
+		return
+	end
+	lastResetTime = os.clock()
+	stageChanging = true
+	loadStage(currentStageNumber)
+	stageChanging = false
+end)
 Players.PlayerAdded:Connect(function(player)
 	player.CharacterAdded:Connect(function()
 		task.wait(0.2)

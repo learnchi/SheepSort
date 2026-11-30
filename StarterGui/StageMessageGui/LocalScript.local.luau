@@ -53,6 +53,172 @@ end)
 local remoteEventsFolder = ReplicatedStorage:WaitForChild("RemoteEvents")
 local showClearMessageEvent = remoteEventsFolder:WaitForChild("ShowClearMessage")
 local showStageMessageEvent = remoteEventsFolder:WaitForChild("ShowStageMessage")
+local resetStageEvent = remoteEventsFolder:WaitForChild("ResetStage")
+
+stageIndicator.Position = UDim2.new(1, -16, 0, 12)
+stageIndicator.Size = UDim2.fromOffset(172, 32)
+-- 右端のボタン用に余白を取り、文字と矢印を同じ背景に収める。
+local indicatorPadding = stageIndicator:FindFirstChild("IndicatorPadding")
+if not indicatorPadding then
+	indicatorPadding = Instance.new("UIPadding")
+	indicatorPadding.Name = "IndicatorPadding"
+	indicatorPadding.Parent = stageIndicator
+end
+indicatorPadding.PaddingRight = UDim.new(0, 36)
+
+-- 復活でスクリプトが再起動した場合は、ボタンと確認画面を作り直す。
+local previousControls = stageIndicatorGui:FindFirstChild("ResetControls")
+if previousControls then
+	previousControls:Destroy()
+end
+local controls = Instance.new("Frame")
+controls.Name = "ResetControls"
+controls.Size = UDim2.fromScale(1, 1)
+controls.BackgroundTransparency = 1
+controls.Parent = stageIndicatorGui
+
+local function makeButton(name, text, parent, size, position)
+	local button = Instance.new("TextButton")
+	button.Name = name
+	button.Text = text
+	button.Size = size
+	button.Position = position
+	button.Font = Enum.Font.GothamMedium
+	button.TextSize = 16
+	button.TextColor3 = Color3.fromRGB(255, 255, 255)
+	button.BackgroundColor3 = Color3.fromRGB(65, 75, 85)
+	button.BorderSizePixel = 0
+	button.ZIndex = 12
+	button.Parent = parent
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = button
+	return button
+end
+
+local resetButton = makeButton("ResetButton", "", controls,
+	UDim2.fromOffset(32, 32), UDim2.new(1, -52, 0, 12))
+resetButton.BackgroundTransparency = 1
+resetButton.ZIndex = 2
+
+-- 円の輪郭を切り抜いて円弧を作り、細かい直線の継ぎ目をなくす。
+local function drawResetArc(position, size)
+	local clip = Instance.new("Frame")
+	clip.Position = UDim2.fromOffset(position.X, position.Y)
+	clip.Size = UDim2.fromOffset(size.X, size.Y)
+	clip.BackgroundTransparency = 1
+	clip.ClipsDescendants = true
+	clip.ZIndex = 3
+	clip.Parent = resetButton
+
+	local circle = Instance.new("Frame")
+	circle.Position = UDim2.fromOffset(9 - position.X, 9 - position.Y)
+	circle.Size = UDim2.fromOffset(14, 14)
+	circle.BackgroundTransparency = 1
+	circle.BorderSizePixel = 0
+	circle.ZIndex = 3
+	circle.Parent = clip
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = circle
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 2
+	stroke.Color = Color3.fromRGB(255, 255, 255)
+	stroke.Parent = circle
+end
+
+drawResetArc(Vector2.new(6, 6), Vector2.new(10, 20))
+drawResetArc(Vector2.new(16, 16), Vector2.new(10, 10))
+
+local function drawResetLine(from, to)
+	local delta = to - from
+	local line = Instance.new("Frame")
+	line.AnchorPoint = Vector2.new(0.5, 0.5)
+	line.Position = UDim2.fromOffset((from.X + to.X) / 2, (from.Y + to.Y) / 2)
+	line.Size = UDim2.fromOffset(delta.Magnitude + 1, 2)
+	line.Rotation = math.deg(math.atan2(delta.Y, delta.X))
+	line.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	line.BorderSizePixel = 0
+	line.Active = false
+	line.ZIndex = 3
+	line.Parent = resetButton
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = line
+end
+
+-- 円弧の上端から右向きに、先端を丸めた矢印を描く。
+drawResetLine(Vector2.new(16, 9), Vector2.new(20, 9))
+drawResetLine(Vector2.new(17, 6), Vector2.new(20, 9))
+drawResetLine(Vector2.new(17, 12), Vector2.new(20, 9))
+
+local overlay = Instance.new("TextButton")
+overlay.Name = "ResetConfirmation"
+overlay.Size = UDim2.fromScale(1, 1)
+overlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+overlay.BackgroundTransparency = 0.4
+overlay.BorderSizePixel = 0
+overlay.Text = ""
+overlay.AutoButtonColor = false
+overlay.Modal = true
+overlay.Visible = false
+overlay.ZIndex = 10
+overlay.Parent = controls
+
+local dialog = Instance.new("Frame")
+dialog.AnchorPoint = Vector2.new(0.5, 0.5)
+dialog.Position = UDim2.fromScale(0.5, 0.5)
+dialog.Size = UDim2.fromOffset(280, 150)
+dialog.BackgroundColor3 = Color3.fromRGB(30, 35, 40)
+dialog.BorderSizePixel = 0
+dialog.ZIndex = 11
+dialog.Parent = overlay
+local dialogCorner = Instance.new("UICorner")
+dialogCorner.CornerRadius = UDim.new(0, 12)
+dialogCorner.Parent = dialog
+
+local question = Instance.new("TextLabel")
+question.Size = UDim2.new(1, -24, 0, 60)
+question.Position = UDim2.fromOffset(12, 12)
+question.BackgroundTransparency = 1
+question.Text = "リセットしますか？"
+question.Font = Enum.Font.GothamMedium
+question.TextSize = 20
+question.TextColor3 = Color3.fromRGB(255, 255, 255)
+question.ZIndex = 12
+question.Parent = dialog
+
+local noButton = makeButton("Cancel", "いいえ", dialog,
+	UDim2.fromOffset(108, 40), UDim2.fromOffset(24, 90))
+local yesButton = makeButton("Confirm", "はい", dialog,
+	UDim2.fromOffset(108, 40), UDim2.fromOffset(148, 90))
+yesButton.BackgroundColor3 = Color3.fromRGB(40, 115, 160)
+
+local confirmedRevision = nil
+resetButton.Activated:Connect(function()
+	confirmedRevision = ReplicatedStorage:GetAttribute("StageRevision")
+	if typeof(confirmedRevision) == "number" then
+		overlay.Visible = true
+	end
+end)
+noButton.Activated:Connect(function()
+	overlay.Visible = false
+end)
+yesButton.Activated:Connect(function()
+	if not overlay.Visible then
+		return
+	end
+	overlay.Visible = false
+	resetStageEvent:FireServer(confirmedRevision)
+end)
+
+local revisionConnection = ReplicatedStorage:GetAttributeChangedSignal("StageRevision"):Connect(function()
+	overlay.Visible = false
+end)
+script.Destroying:Connect(function()
+	revisionConnection:Disconnect()
+	controls:Destroy()
+end)
 
 local stageMessageGui = script.Parent
 local messageLabel = stageMessageGui:WaitForChild("MessageLabel")
