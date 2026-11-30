@@ -222,6 +222,7 @@ script.Destroying:Connect(function()
 end)
 
 local stageMessageGui = script.Parent
+local previewClearButton = nil
 -- Studioでのテスト中だけ、番号指定と前後移動の操作欄を表示する。
 if RunService:IsStudio() then
 	local testStageJump = remoteEventsFolder:WaitForChild("TestStageJump")
@@ -229,7 +230,7 @@ if RunService:IsStudio() then
 	panel.Name = "TestStagePanel"
 	panel.AnchorPoint = Vector2.new(1, 0)
 	panel.Position = UDim2.new(1, -16, 0, 52)
-	panel.Size = UDim2.fromOffset(240, 132)
+	panel.Size = UDim2.fromOffset(240, 166)
 	panel.BackgroundColor3 = Color3.fromRGB(30, 35, 40)
 	panel.BackgroundTransparency = 0.25
 	panel.BorderSizePixel = 0
@@ -274,10 +275,13 @@ if RunService:IsStudio() then
 	for _, button in { goButton, previousButton, nextButton } do
 		button.ZIndex = 3
 	end
+	previewClearButton = makeButton("PreviewClear", "クリア効果確認", panel,
+		UDim2.fromOffset(224, 28), UDim2.fromOffset(8, 100))
+	previewClearButton.ZIndex = 3
 
 	local status = title:Clone()
 	status.Name = "Status"
-	status.Position = UDim2.fromOffset(8, 98)
+	status.Position = UDim2.fromOffset(8, 132)
 	status.Size = UDim2.new(1, -16, 0, 30)
 	status.Text = ""
 	status.TextSize = 12
@@ -341,8 +345,187 @@ local function showMessage(message, duration)
 	end)
 end
 
-showClearMessageEvent.OnClientEvent:Connect(function(currentStageName)
-	showMessage(currentStageName .. " クリア!", 2)
+-- 花火は各プレイヤーの画面の前方に描き、カメラの向きによらず見せる。
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local Lighting = game:GetService("Lighting")
+local fireworksFolder = nil
+local fireworksVersion = 0
+local savedLighting = nil
+local nightTween = nil
+local fireworksBloom = nil
+local savedAtmosphere = nil
+
+local function stopFireworks()
+	fireworksVersion += 1
+	if nightTween then
+		nightTween:Cancel()
+		nightTween = nil
+	end
+	if savedLighting then
+		for property, value in pairs(savedLighting) do
+			Lighting[property] = value
+		end
+		savedLighting = nil
+	end
+	if savedAtmosphere then
+		local atmosphere = savedAtmosphere.Instance
+		if atmosphere.Parent then
+			atmosphere.Density = savedAtmosphere.Density
+			atmosphere.Haze = savedAtmosphere.Haze
+		end
+		savedAtmosphere = nil
+	end
+	if fireworksBloom then
+		fireworksBloom:Destroy()
+		fireworksBloom = nil
+	end
+	if fireworksFolder then
+		fireworksFolder:Destroy()
+		fireworksFolder = nil
+	end
+end
+
+local function showFireworks()
+	stopFireworks()
+	local version = fireworksVersion
+	-- このクライアントだけ夜にし、終了や中断時には元の照明に戻す。
+	savedLighting = {
+		ClockTime = Lighting.ClockTime,
+		Brightness = Lighting.Brightness,
+		Ambient = Lighting.Ambient,
+		OutdoorAmbient = Lighting.OutdoorAmbient,
+		ExposureCompensation = Lighting.ExposureCompensation,
+	}
+	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+	if atmosphere then
+		savedAtmosphere = { Instance = atmosphere, Density = atmosphere.Density, Haze = atmosphere.Haze }
+		atmosphere.Density = (savedAtmosphere.Density + 0.1) / 2
+		atmosphere.Haze = savedAtmosphere.Haze / 2
+	end
+	-- 真夜中ではなく夕暮れにし、照明の暗化も従来の半分に抑える。
+	Lighting.ClockTime = 18
+	nightTween = TweenService:Create(Lighting, TweenInfo.new(0.7), {
+		Brightness = (savedLighting.Brightness + 0.5) / 2,
+		Ambient = savedLighting.Ambient:Lerp(Color3.fromRGB(20, 24, 40), 0.5),
+		OutdoorAmbient = savedLighting.OutdoorAmbient:Lerp(Color3.fromRGB(30, 34, 55), 0.5),
+		ExposureCompensation = (savedLighting.ExposureCompensation - 0.4) / 2,
+	})
+	nightTween:Play()
+	fireworksBloom = Instance.new("BloomEffect")
+	fireworksBloom.Name = "ClearFireworksBloom"
+	fireworksBloom.Intensity = 1.2
+	fireworksBloom.Size = 40
+	fireworksBloom.Threshold = 0.8
+	fireworksBloom.Parent = Lighting
+	local folder = Instance.new("Folder")
+	folder.Name = "ClearFireworks"
+	folder.Parent = workspace
+	fireworksFolder = folder
+	Debris:AddItem(folder, 14)
+	local random = Random.new()
+	local colors = {
+		Color3.fromRGB(255, 90, 145), Color3.fromRGB(255, 210, 60),
+		Color3.fromRGB(90, 220, 255), Color3.fromRGB(160, 110, 255),
+		Color3.fromRGB(100, 255, 150),
+	}
+	local function makeSpark(position, color, size)
+		local spark = Instance.new("Part")
+		spark.Shape = Enum.PartType.Ball
+		spark.Size = Vector3.new(size, size, size)
+		spark.Position = position
+		spark.Color = color
+		spark.Material = Enum.Material.Neon
+		spark.Anchored = true
+		spark.CanCollide = false
+		spark.CanTouch = false
+		spark.CanQuery = false
+		spark.CastShadow = false
+		spark.Parent = folder
+		local first = Instance.new("Attachment")
+		first.Position = Vector3.new(-size * 0.25, 0, 0)
+		first.Parent = spark
+		local second = Instance.new("Attachment")
+		second.Position = Vector3.new(size * 0.25, 0, 0)
+		second.Parent = spark
+		local trail = Instance.new("Trail")
+		trail.Attachment0 = first
+		trail.Attachment1 = second
+		trail.Color = ColorSequence.new(color)
+		trail.LightEmission = 1
+		trail.Lifetime = 0.3
+		trail.FaceCamera = true
+		trail.Transparency = NumberSequence.new(0.15, 1)
+		trail.Parent = spark
+		return spark
+	end
+	for burst = 1, 27 do
+		local launchDelay = if burst <= 24 then 0.7 + (burst - 1) * 0.32 else 8.5
+		task.delay(launchDelay, function()
+			if version ~= fireworksVersion then return end
+			local camera = workspace.CurrentCamera
+			if not camera then return end
+			local view = camera.CFrame
+			local horizontal = if burst <= 24 then random:NextNumber(-24, 24) else (burst - 26) * 26
+			local position = view:PointToWorldSpace(Vector3.new(horizontal, random:NextNumber(4, 14), -80))
+			local color = colors[(burst - 1) % #colors + 1]
+			local rocket = makeSpark(position - view.UpVector * 40, color, 1)
+			TweenService:Create(rocket, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Position = position,
+			}):Play()
+			task.delay(0.55, function()
+				if version ~= fireworksVersion then return end
+				rocket:Destroy()
+				-- 外側と内側の二重の輪が広がり、光の粒が落ちながら消える。
+				for particle = 1, 64 do
+					local angle = math.pi * 2 * particle / 32
+					local radius = if particle <= 32 then 50 else 28
+					if burst > 24 then radius *= 1.2 end
+					local direction = view.RightVector * math.cos(angle) + view.UpVector * math.sin(angle)
+					local spark = makeSpark(position, if particle <= 32 then color else Color3.fromRGB(255, 240, 180), 1.8)
+					local duration = random:NextNumber(1.8, 2.6)
+					TweenService:Create(spark, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+						Position = position + direction * radius - Vector3.new(0, 5, 0),
+						Transparency = 1,
+						Size = Vector3.new(0.1, 0.1, 0.1),
+					}):Play()
+					Debris:AddItem(spark, duration)
+				end
+			end)
+		end)
+	end
+	task.delay(12, function()
+		if version == fireworksVersion then
+			stopFireworks()
+		end
+	end)
+end
+
+local fireworksStageConnection = ReplicatedStorage:GetAttributeChangedSignal("StageRevision"):Connect(stopFireworks)
+script.Destroying:Connect(function()
+	fireworksStageConnection:Disconnect()
+	stopFireworks()
+end)
+
+local function showClearCelebration()
+	showMessage("全ステージクリア！ おめでとう！", 12)
+	showFireworks()
+end
+
+if previewClearButton then
+	previewClearButton.Activated:Connect(function()
+		if RunService:IsStudio() and not overlay.Visible then
+			showClearCelebration()
+		end
+	end)
+end
+
+showClearMessageEvent.OnClientEvent:Connect(function(currentStageName, allStagesCleared)
+	if allStagesCleared then
+		showClearCelebration()
+	else
+		showMessage(currentStageName .. " クリア!", 2)
+	end
 end)
 
 showStageMessageEvent.OnClientEvent:Connect(function(stageName)

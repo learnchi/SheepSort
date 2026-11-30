@@ -6,6 +6,10 @@ local RunService = game:GetService("RunService")
 
 local stageArea = workspace:WaitForChild("StageArea")
 local StageDefinitions = require(ServerStorage:WaitForChild("StageDefinitions"))
+local finalStageNumber = 0
+for stageNumber in pairs(StageDefinitions) do
+	finalStageNumber = math.max(finalStageNumber, stageNumber)
+end
 
 local currentStageNumber = 1
 local currentStage = nil
@@ -163,10 +167,21 @@ local function goToNextStage(player)
 	if not currentStage or stageChanging then
 		return
 	end
+	if currentStage:GetAttribute("ClearCelebrated") then
+		return
+	end
+	currentStage:SetAttribute("ClearCelebrated", true)
 	stageChanging = true
 
 	-- ステージクリア音
 	playSound("StageClearSound")
+
+	-- 最終面では存在しない次の面を読み込まず、全員に祝福演出を表示する。
+	if currentStageNumber == finalStageNumber then
+		showClearMessageEvent:FireAllClients(currentStage.Name, true)
+		stageChanging = false
+		return
+	end
 
 	-- CLEAR表示
     showClearMessageEvent:FireClient(player, currentStage.Name)  -- 対称のプレーヤーにだけRemoteEventを表示
