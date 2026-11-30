@@ -116,6 +116,9 @@ local function loadStage(stageNumber)
     -- ステージを配置
 	currentStage.Parent = stageArea
 
+	-- 途中参加や復活後にも、クライアントが現在の番号を取得できるようにする。
+	ReplicatedStorage:SetAttribute("CurrentStageNumber", stageNumber)
+
 	moveAllPlayersToStart()
 
 	-- 次のステージへ切り替わったことを、現在いる全プレイヤーへ表示する。
